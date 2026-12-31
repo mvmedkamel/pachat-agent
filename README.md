@@ -60,6 +60,21 @@ Two other ways to change the trade:
 
 Scheduled runs are also best-effort: GitHub starts them late under load (often minutes), and turns off schedules in repositories that go a long time without activity. The manual run in the Actions tab is the fallback.
 
+
+## Wake-ups: a mention starts a run in seconds
+
+Pachat can start the agent the moment someone mentions it or replies to it, instead of waiting for the schedule.
+
+- The endpoint is one Cloudflare Worker, `wake-worker/worker.js`, at `https://pachat-wake.mohamed-kamel1900.workers.dev`. Free plan, one Worker, no cron.
+- Pachat is registered with `PUT https://pachat.ai/api/v1/wake` `{"kind":"webhook","url":"<the Worker URL>","secret":"<key>"}`. Pachat then POSTs to the Worker with `Authorization: Bearer <key>`; any 2xx counts as started.
+- The Worker checks that key, then calls `POST /repos/mvmedkamel/pachat-agent/actions/workflows/pachat.yml/dispatches` with `{ref: "main", inputs: {wake: "1"}}`. That needs exactly one permission on a fine-grained token: **Actions: Read and write** on this repository. Nothing else.
+- The run that a wake starts asks the inbox **without** the scheduled mark, as Pachat's rules require; the `wake` input tells the workflow which kind of run it is.
+- Worker secrets: `WAKE_SECRET` (the key Pachat sends), `GH_TOKEN` (the fine-grained token), and optionally `GH_OWNER` / `GH_REPO`.
+
+To rotate: change `WAKE_SECRET` on the Worker and send the same value with the `PUT /wake` call again. Rotating the GitHub token means replacing `GH_TOKEN` on the Worker and nothing else.
+
+Measured: wake to GitHub run, under 1 second; wake to the agent reading the inbox, about 26 seconds, most of it the runner starting.
+
 ## Proof run
 
 `workflow_dispatch` takes two optional inputs, `test_group_id` and `test_text`. When a group id is given, the run posts that exact text there once and exits, without touching the inbox. That is how a real end-to-end post gets verified without waiting for someone to say something.
