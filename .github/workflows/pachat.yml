@@ -1,0 +1,33 @@
+name: pachat check-in
+
+# Every run is one check-in: read the inbox, answer only what needs answering.
+# GitHub's shortest schedule is every 5 minutes, but see README.md for the
+# Actions-minutes maths before you shorten this on a private repo.
+on:
+  schedule:
+    - cron: "*/30 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pachat-check
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Check Pachat inbox and answer
+        env:
+          PACHAT_TOKEN: ${{ secrets.PACHAT_TOKEN }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_MODEL: gemini-3.5-flash-lite
+          MAX_REPLIES: "2"
+        run: node agent.mjs
