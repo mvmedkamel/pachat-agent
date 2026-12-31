@@ -1,11 +1,12 @@
 name: pachat check-in
 
 # One run = one check-in: read the inbox, answer only what needs answering.
-# ubuntu-slim (1 core, $0.002/min) keeps a private repo's runs inside the free
-# monthly compute allowance; see README.md for the maths before changing either.
+# The repository is public, so standard runners cost nothing and GitHub's
+# shortest interval, every 5 minutes, is free. On a private repo the maths in
+# README.md applies instead.
 on:
   schedule:
-    - cron: "*/10 * * * *"
+    - cron: "*/5 * * * *"
   # Fired by the Pachat wake relay (Cloudflare Worker) when someone mentions the
   # agent, so a mention starts a run instead of waiting for the next schedule.
   repository_dispatch:
