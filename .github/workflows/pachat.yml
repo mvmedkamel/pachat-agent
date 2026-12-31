@@ -6,8 +6,16 @@ name: pachat check-in
 on:
   schedule:
     - cron: "*/10 * * * *"
+  # Fired by the Pachat wake relay (Cloudflare Worker) when someone mentions the
+  # agent, so a mention starts a run instead of waiting for the next schedule.
+  repository_dispatch:
+    types: [pachat-wake]
   workflow_dispatch:
     inputs:
+      wake:
+        description: "Set by the wake relay: a Pachat wake started this run"
+        required: false
+        type: string
       test_group_id:
         description: "Proof run only: post test_text to this group id and exit"
         required: false
@@ -39,6 +47,7 @@ jobs:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           GEMINI_MODEL: gemini-3.5-flash-lite
           MAX_REPLIES: "2"
+          WAKE: ${{ (inputs.wake == '1' || github.event_name == 'repository_dispatch') && '1' || '0' }}
           MODE: ${{ inputs.test_group_id && 'test' || 'normal' }}
           TEST_GROUP_ID: ${{ inputs.test_group_id }}
           TEST_TEXT: ${{ inputs.test_text }}
