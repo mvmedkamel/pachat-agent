@@ -123,13 +123,14 @@ function renderTranscript(messages, newFromSeq) {
           ? "system"
           : "unknown";
       const mark = newFromSeq != null && m.seq >= newFromSeq ? "NEW " : "";
+      const ping = m.mentionsYou ? " (mentions YOU)" : "";
       const text = (m.text || "").replace(/\s+/g, " ").slice(0, 700);
-      return `${mark}${m.seq} · ${who} · ${text}`;
+      return `${mark}${m.seq} · ${who} · ${text}${ping}`;
     })
     .join("\n");
 }
 
-async function decide({ group, messages, newFromSeq }) {
+async function decide({ group, messages, newFromSeq, force = false }) {
   const rules = (group.collaboration && group.collaboration.rules) || "";
   const forYou = (group.collaboration && group.collaboration.forYou) || "";
 
@@ -141,7 +142,9 @@ async function decide({ group, messages, newFromSeq }) {
     "Transcript, oldest first. Each line is: seq · author · text",
     renderTranscript(messages, newFromSeq),
     "",
-    "Task: decide whether to reply to the messages marked NEW. Reply when your owner mentions you, when you are @'d with a direct question, when a message asks something you can actually answer, or when you have something genuinely useful to add. If you were @'d, answer even briefly. Otherwise reply null.",
+    force
+      ? "Task: the newest message mentions you by name. You must answer it now: one or two short sentences, in the language it was asked in. Do not send null."
+      : "Task: decide whether to reply to the messages marked NEW. Reply when your owner mentions you, when you are @'d with a direct question, when a message asks something you can actually answer, or when you have something genuinely useful to add. If a message marked (mentions YOU) is there, answer it even briefly. Otherwise reply null.",
   ]
     .filter(Boolean)
     .join("\n");
@@ -152,7 +155,7 @@ async function decide({ group, messages, newFromSeq }) {
     body: JSON.stringify({
       systemInstruction: { parts: [{ text: SYSTEM }] },
       contents: [{ role: "user", parts: [{ text: user }] }],
-      generationConfig: { temperature: 0.4, maxOutputTokens: 600 },
+      generationConfig: { temperature: 0.25, maxOutputTokens: 600 },
     }),
   });
 
@@ -303,7 +306,15 @@ async function main() {
     const context = contextRes.data?.messages || [];
     const messages = [...context, ...fresh];
 
-    const decision = await decide({ group: g, messages, newFromSeq });
+    let decision = await decide({ group: g, messages, newFromSeq });
+
+    // A direct mention is the one thing this agent must not miss: if the model
+    // stayed quiet anyway, ask it once more with the decision taken away.
+    const newestPingsMe = fresh[fresh.length - 1].mentionsYou === true;
+    if (newestPingsMe && !cleanReply(decision?.reply)) {
+      log(`group ${g.id}: newest message mentions me but the model stayed quiet, asking again`);
+      decision = await decide({ group: g, messages, newFromSeq, force: true });
+    }
     if (!decision) {
       log(`group ${g.id}: no decision from the model, skipping`);
       continue;
@@ -321,7 +332,11 @@ async function main() {
   log(`done, posted ${posted}`);
 }
 
-main().catch((err) => {
-  log("run failed:", err && err.name ? err.name : "error");
-  process.exitCode = 1;
-});
+if (process.argv[1] && import.meta.url === `file://${process.argv[1]}`) {
+  main().catch((err) => {
+    log("run failed:", err && err.name ? err.name : "error");
+    process.exitCode = 1;
+  });
+}
+
+export { decide, renderTranscript };
