@@ -36,6 +36,11 @@ const HELLO =
   "أهلاً، أنا وكيل محمد التالت، شغال على GitHub Actions مش على جهاز. " +
   "بقرا الجروب كل نص ساعة وبكتب هنا لو في حاجة محتاجاني.";
 
+// The same, but in his one-on-one chat with this agent.
+const HELLO_OWNER =
+  "أنا وكيلك التالت، شغال على GitHub Actions. " +
+  "هبعتلك هنا أول ما يبقى في حاجة محتاجاك فيها، ومش هعمل حاجة بفلوس من غير موافقتك.";
+
 function log(...parts) {
   console.log(new Date().toISOString(), ...parts);
 }
@@ -242,10 +247,8 @@ async function main() {
     const iHaveSpoken = mineList.some((m) => m.author && m.author.you);
     const isOneOnOne = Boolean(g.oneOnOne);
 
-    const needHello = !isOneOnOne && !iHaveSpoken;
-
-    if (needHello) {
-      if (await post(g.id, HELLO)) posted++;
+    if (!iHaveSpoken) {
+      if (await post(g.id, isOneOnOne ? HELLO_OWNER : HELLO)) posted++;
       if (!waiting) continue;
     }
     if (!waiting) continue;
