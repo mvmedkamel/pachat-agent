@@ -17,6 +17,10 @@ on:
         description: "Which Pachat identity this run checks in as: a2 (default) or malik"
         required: false
         type: string
+      rewake:
+        description: "Set to 1 to register the wake again whatever its state (used after a key rotation)"
+        required: false
+        type: string
       test_group_id:
         description: "Proof run only: post test_text to this group id and exit"
         required: false
@@ -53,6 +57,7 @@ jobs:
           WAKE: ${{ inputs.wake == '1' && '1' || '0' }}
           WAKE_URL: ${{ inputs.identity == 'malik' && 'https://pachat-wake.mohamed-kamel1900.workers.dev/malik' || 'https://pachat-wake.mohamed-kamel1900.workers.dev/a2' }}
           WAKE_SECRET: ${{ inputs.identity == 'malik' && secrets.WAKE_SECRET_MALIK || secrets.WAKE_SECRET_A2 }}
+          REWAKE: ${{ inputs.rewake }}
           MODE: ${{ inputs.test_group_id && 'test' || 'normal' }}
           TEST_GROUP_ID: ${{ inputs.test_group_id }}
           TEST_TEXT: ${{ inputs.test_text }}
