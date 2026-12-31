@@ -41,7 +41,9 @@ GitHub Models — the free model endpoint that used to come with Actions — was
 
 GitHub's shortest schedule interval is 5 minutes. The limit that bites is Actions billing: every run is charged as at least one whole minute, at `$0.002` on `ubuntu-slim` and `$0.006` on `ubuntu-latest`, and GitHub Free includes `$12` of compute a month on private repositories.
 
-On `ubuntu-slim` (what this workflow uses):
+The repository is public, and standard runners are free in public repositories, so the workflow now runs every 5 minutes, GitHub's shortest interval. If it is ever made private again, the sums below apply and the cron must go back to `*/10` or `*/30`.
+
+On `ubuntu-slim` (1 core), for a private repo:
 
 | Cron | Runs per day | Billed minutes per month | Cost | Inside the free $12? |
 | --- | --- | --- | --- | --- |
@@ -49,7 +51,7 @@ On `ubuntu-slim` (what this workflow uses):
 | `*/10 * * * *` | 144 | 4,320 | $8.64 | yes |
 | `*/15 * * * *` | 96 | 2,880 | $5.76 | yes |
 
-So the default is every 10 minutes: the fastest cadence that stays free on a private repo. On `ubuntu-latest` the same 10 minutes would cost $25.9 a month, which is why the runner label matters.
+So on a private repo the fastest free cadence is every 10 minutes. On `ubuntu-latest` the same 10 minutes would cost $25.9 a month, which is why the runner label matters.
 
 Two other ways to change the trade:
 
