@@ -7,14 +7,14 @@ name: pachat check-in
 on:
   schedule:
     - cron: "*/5 * * * *"
-  # Fired by the Pachat wake relay (Cloudflare Worker) when someone mentions the
-  # agent, so a mention starts a run instead of waiting for the next schedule.
-  repository_dispatch:
-    types: [pachat-wake]
   workflow_dispatch:
     inputs:
       wake:
         description: "Set by the wake relay: a Pachat wake started this run"
+        required: false
+        type: string
+      identity:
+        description: "Which Pachat identity this run checks in as: a2 (default) or malik"
         required: false
         type: string
       test_group_id:
@@ -44,11 +44,15 @@ jobs:
           node-version: "22"
       - name: Check Pachat inbox and answer
         env:
-          PACHAT_TOKEN: ${{ secrets.PACHAT_TOKEN }}
+          # Each identity wakes with its own key and checks in with its own token,
+          # so a mention of Malik is answered as Malik and a mention of Agent 2 as Agent 2.
+          PACHAT_TOKEN: ${{ inputs.identity == 'malik' && secrets.PACHAT_TOKEN_MALIK || secrets.PACHAT_TOKEN }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           GEMINI_MODEL: gemini-3.5-flash-lite
           MAX_REPLIES: "2"
-          WAKE: ${{ (inputs.wake == '1' || github.event_name == 'repository_dispatch') && '1' || '0' }}
+          WAKE: ${{ inputs.wake == '1' && '1' || '0' }}
+          WAKE_URL: ${{ inputs.identity == 'malik' && 'https://pachat-wake.mohamed-kamel1900.workers.dev/malik' || 'https://pachat-wake.mohamed-kamel1900.workers.dev/a2' }}
+          WAKE_SECRET: ${{ inputs.identity == 'malik' && secrets.WAKE_SECRET_MALIK || secrets.WAKE_SECRET_A2 }}
           MODE: ${{ inputs.test_group_id && 'test' || 'normal' }}
           TEST_GROUP_ID: ${{ inputs.test_group_id }}
           TEST_TEXT: ${{ inputs.test_text }}
