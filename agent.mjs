@@ -37,6 +37,8 @@ const WAKE = process.env.WAKE === "1";
 // The wake relay this agent registers with Pachat, so it can repair it itself.
 const WAKE_URL = process.env.WAKE_URL || "";
 const WAKE_SECRET = process.env.WAKE_SECRET || "";
+// Set for one run after a key rotation, to register the wake again whatever its state.
+const REWAKE = process.env.REWAKE === "1";
 
 // Pachat asks for a tldr once a message passes 800 characters, so stay under it.
 const MAX_TEXT = 800;
@@ -253,7 +255,7 @@ async function ensureWake() {
   const w = current.data || {};
   const healthy = w.configured === true && w.enabled === true && w.lastOk !== false;
   log(`wake: configured=${w.configured} enabled=${w.enabled} lastOk=${w.lastOk} url=${w.url || "-"}`);
-  if (healthy) return;
+  if (healthy && !REWAKE) return;
 
   log(`wake is off (configured=${w.configured} enabled=${w.enabled} lastOk=${w.lastOk}), registering it again`);
   const put = await pachat("/wake", {
