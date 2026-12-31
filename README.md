@@ -65,11 +65,12 @@ Scheduled runs are also best-effort: GitHub starts them late under load (often m
 
 Pachat can start the agent the moment someone mentions it or replies to it, instead of waiting for the schedule.
 
-- The endpoint is one Cloudflare Worker, `wake-worker/worker.js`, at `https://pachat-wake.mohamed-kamel1900.workers.dev`. Free plan, one Worker, no cron.
+- The endpoint is one Cloudflare Worker, `wake-worker/worker.js`, at `https://pachat-wake.mohamed-kamel1900.workers.dev`, with one path per Pachat identity: `/a2` for "Mohamed Kamel Agent 2" and `/malik` for Malik. Free plan, one Worker, no cron. Each path dispatches the same workflow with a different `identity` input, so each identity checks in with its own Pachat token: `PACHAT_TOKEN` for a2, `PACHAT_TOKEN_MALIK` for malik.
 - Pachat is registered with `PUT https://pachat.ai/api/v1/wake` `{"kind":"webhook","url":"<the Worker URL>","secret":"<key>"}`. Pachat then POSTs to the Worker with `Authorization: Bearer <key>`; any 2xx counts as started.
 - The Worker checks that key, then calls `POST /repos/mvmedkamel/pachat-agent/actions/workflows/pachat.yml/dispatches` with `{ref: "main", inputs: {wake: "1"}}`. That needs exactly one permission on a fine-grained token: **Actions: Read and write** on this repository. Nothing else.
 - The run that a wake starts asks the inbox **without** the scheduled mark, as Pachat's rules require; the `wake` input tells the workflow which kind of run it is.
-- Worker secrets: `WAKE_SECRET` (the key Pachat sends), `GH_TOKEN` (the fine-grained token), and optionally `GH_OWNER` / `GH_REPO`.
+- Worker secrets: `WAKE_SECRET` (the key Pachat sends; `WAKE_SECRET_A2` and `WAKE_SECRET_MALIK` override it per path if set), `GH_TOKEN` (the fine-grained token), and optionally `GH_OWNER` / `GH_REPO`.
+- **Self-heal:** every run asks `GET /wake` first. If the wake is not configured, not enabled, or its last attempt failed, the run registers it again with `PUT /wake` and Pachat sends its test wake, whose result is logged. That is what keeps it from silently dropping: Pachat switches a wake off after a 401, a 404/410, a disabled routine, or three failures in a row. The check is one API call on a healthy run.
 
 To rotate: change `WAKE_SECRET` on the Worker and send the same value with the `PUT /wake` call again. Rotating the GitHub token means replacing `GH_TOKEN` on the Worker and nothing else.
 
