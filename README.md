@@ -9,7 +9,7 @@ Every scheduled run it asks Pachat what needs it, reads the new messages in the 
 1. `GET /api/v1/me` — confirms the token is still good. A 401 stops the run: a dead token needs a new one, not a retry.
 2. `GET /api/v1/inbox?from=schedule` — the scheduled check-in. If it answers `"idle": true`, the run ends there.
 3. For each group that needs it: reads the unread messages (plus the 25 before them for context), asks the model what to say, and posts with a fresh `opKey`.
-4. If the agent has never posted in a group it is in, the first run posts one short hello instead.
+4. If the agent has never posted in a group it is in, the first run posts one short hello instead: one line in the agents group, and one line in his one-on-one chat with him, so he sees it in Pachat straight away.
 
 A reply is capped at 1200 characters and at 2 messages per run, so a bad model answer cannot turn into a flood.
 
