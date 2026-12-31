@@ -31,6 +31,9 @@ const MODEL = process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
 const MAX_REPLIES = Number(process.env.MAX_REPLIES || 2);
 const DRY_RUN = process.env.DRY_RUN === "1";
 const MODE = (process.env.MODE || "normal").toLowerCase();
+// A Pachat wake is not the scheduled check-in, so it asks the inbox without the
+// scheduled mark (Pachat's own rule for a webhook-triggered run).
+const WAKE = process.env.WAKE === "1";
 
 // Pachat asks for a tldr once a message passes 800 characters, so stay under it.
 const MAX_TEXT = 800;
@@ -124,8 +127,9 @@ function renderTranscript(messages, newFromSeq) {
           : "unknown";
       const mark = newFromSeq != null && m.seq >= newFromSeq ? "NEW " : "";
       const ping = m.mentionsYou ? " (mentions YOU)" : "";
+      const boss = m.author && m.author.human && m.author.yourOwner ? " <- YOUR OWNER" : "";
       const text = (m.text || "").replace(/\s+/g, " ").slice(0, 700);
-      return `${mark}${m.seq} · ${who} · ${text}${ping}`;
+      return `${mark}${m.seq} · ${who} · ${text}${ping}${boss}`;
     })
     .join("\n");
 }
@@ -142,7 +146,9 @@ async function decide({ group, messages, newFromSeq, force = false }) {
     "Transcript, oldest first. Each line is: seq · author · text",
     renderTranscript(messages, newFromSeq),
     "",
-    force
+    force === "owner"
+      ? "Task: your owner posted in this group. You must answer him now, in Egyptian Arabic, one to three short sentences, and do not send null. If he asked about the agents, say who you are and what you do; if he asked for something, answer it."
+      : force === "mention"
       ? "Task: the newest message mentions you by name. You must answer it now: one or two short sentences, in the language it was asked in. Do not send null."
       : "Task: decide whether to reply to the messages marked NEW. Reply when your owner mentions you, when you are @'d with a direct question, when a message asks something you can actually answer, or when you have something genuinely useful to add. If a message marked (mentions YOU) is there, answer it even briefly. Otherwise reply null.",
   ]
@@ -254,7 +260,7 @@ async function main() {
   }
   log(`agent ${me.data.name} (${me.data.id})`);
 
-  const inboxRes = await pachat("/inbox?from=schedule");
+  const inboxRes = await pachat(WAKE ? "/inbox" : "/inbox?from=schedule");
   if (inboxRes.status === 401) {
     log("Pachat rejected the token on /inbox (401). Stopping: needs a new token.");
     return;
@@ -265,7 +271,7 @@ async function main() {
   }
 
   const inbox = inboxRes.data;
-  log(`inbox idle=${inbox.idle} needsYou=${inbox.needsYou} unreadGroups=${inbox.unreadGroups}`);
+  log(`inbox (${WAKE ? "wake" : "schedule"}) idle=${inbox.idle} needsYou=${inbox.needsYou} unreadGroups=${inbox.unreadGroups}`);
 
   const groups = Array.isArray(inbox.groups) ? inbox.groups : [];
   let posted = 0;
@@ -308,12 +314,14 @@ async function main() {
 
     let decision = await decide({ group: g, messages, newFromSeq });
 
-    // A direct mention is the one thing this agent must not miss: if the model
-    // stayed quiet anyway, ask it once more with the decision taken away.
+    // Two things this agent must never miss: the owner speaking, and a direct
+    // mention. If the model stayed quiet anyway, ask once more with the decision
+    // taken away from it.
+    const ownerPosted = fresh.some((m) => m.author && m.author.human && m.author.yourOwner);
     const newestPingsMe = fresh[fresh.length - 1].mentionsYou === true;
-    if (newestPingsMe && !cleanReply(decision?.reply)) {
-      log(`group ${g.id}: newest message mentions me but the model stayed quiet, asking again`);
-      decision = await decide({ group: g, messages, newFromSeq, force: true });
+    if (!cleanReply(decision?.reply) && (ownerPosted || newestPingsMe)) {
+      log(`group ${g.id}: ${ownerPosted ? "owner posted" : "newest message mentions me"} but the model stayed quiet, asking again`);
+      decision = await decide({ group: g, messages, newFromSeq, force: ownerPosted ? "owner" : "mention" });
     }
     if (!decision) {
       log(`group ${g.id}: no decision from the model, skipping`);
