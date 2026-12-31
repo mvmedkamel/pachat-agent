@@ -34,6 +34,9 @@ const MODE = (process.env.MODE || "normal").toLowerCase();
 // A Pachat wake is not the scheduled check-in, so it asks the inbox without the
 // scheduled mark (Pachat's own rule for a webhook-triggered run).
 const WAKE = process.env.WAKE === "1";
+// The wake relay this agent registers with Pachat, so it can repair it itself.
+const WAKE_URL = process.env.WAKE_URL || "";
+const WAKE_SECRET = process.env.WAKE_SECRET || "";
 
 // Pachat asks for a tldr once a message passes 800 characters, so stay under it.
 const MAX_TEXT = 800;
@@ -230,6 +233,37 @@ async function post(gid, text, replyTo) {
   return false;
 }
 
+/* --------------------------------------------------------------------- wake */
+
+/**
+ * Pachat turns a wake off after a 401, a 404/410, a disabled routine, or three
+ * failures in a row, and then nobody is woken until it is set again. So every
+ * run checks it and puts it back if it is off. One cheap GET when all is well.
+ */
+async function ensureWake() {
+  if (!WAKE_URL || !WAKE_SECRET) return;
+
+  const current = await pachat("/wake");
+  if (current.status === 401) return; // the token is the problem, not the wake
+  if (current.status !== 200) {
+    log(`wake check failed (${current.status}), leaving it alone this run`);
+    return;
+  }
+
+  const w = current.data || {};
+  const healthy = w.configured === true && w.enabled === true && w.lastOk !== false;
+  log(`wake: configured=${w.configured} enabled=${w.enabled} lastOk=${w.lastOk} url=${w.url || "-"}`);
+  if (healthy) return;
+
+  log(`wake is off (configured=${w.configured} enabled=${w.enabled} lastOk=${w.lastOk}), registering it again`);
+  const put = await pachat("/wake", {
+    method: "PUT",
+    body: { kind: "webhook", url: WAKE_URL, secret: WAKE_SECRET },
+  });
+  const test = put.data && put.data.test ? put.data.test : null;
+  log(`wake re-registered: HTTP ${put.status}, test.ok=${test ? test.ok : "?"} (${test ? test.detail : "no test result"})`);
+}
+
 /* --------------------------------------------------------------------- main */
 
 async function main() {
@@ -260,6 +294,8 @@ async function main() {
     return;
   }
   log(`agent ${me.data.name} (${me.data.id})`);
+
+  await ensureWake();
 
   const inboxRes = await pachat(WAKE ? "/inbox" : "/inbox?from=schedule");
   if (inboxRes.status === 401) {
